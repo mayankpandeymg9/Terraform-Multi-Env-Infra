@@ -1,183 +1,198 @@
-# 🌍 Terraform × Ansible Starter Project
+# Terraform Multi-Environment Infrastructure on Google Cloud
 
-This project — **terra-ansible-starter** — demonstrates how to use **Terraform** and **Ansible** together to provision and configure EC2 instances across multiple environments (**Dev**, **Stage**, and **Prod**).
+A Terraform project that provisions a repeatable Google Cloud infrastructure foundation for **development, staging, and production** environments. It creates six Compute Engine virtual machines (two per environment), applies environment labels, configures network access, and exposes the instances' external IP addresses through Terraform outputs.
 
-Terraform handles the **infrastructure provisioning**, while Ansible automates **configuration management** — making this an ideal starter project for understanding how both tools collaborate in a real-world DevOps workflow.
+## Problem Statement
 
----
+Managing infrastructure for development, staging, and production environments manually can lead to inconsistent configurations, repetitive provisioning work, and limited visibility into the resources deployed in each environment. Recreating or scaling environments by hand also makes infrastructure changes harder to review and reproduce.
 
-## 🚀 Project Overview
+This project addresses that problem by using **Terraform Infrastructure as Code (IaC)** to define and provision a consistent, repeatable set of Google Cloud resources. The infrastructure is organized by environment through instance names, labels, and Terraform outputs, making it easier to identify and manage the resources associated with each environment.
 
-### What this project does:
-- Provisions **6 EC2 instances** (2 per environment: `dev`, `stage`, and `prod`).
-- Creates a **security group** with rules for SSH (22) and HTTP (80).
-- Uses **Ansible** to configure web servers on each instance.
-- Deploys environment-specific `index.html` pages:
-  - `dev` → Minimal UI with a developer theme.
-  - `stage` → Modern preview UI.
-  - `prod` → Portfolio UI with achievements, skills, certifications, socials, and image.
+## Project Objectives
 
-### Why it’s awesome:
-- Full Infrastructure as Code (IaC) workflow.
-- Dynamic inventory generation after `terraform apply`.
-- Environment-based configuration using Ansible variables.
-- Simple to extend to multi-region or autoscaling setups.
+- Provision Google Compute Engine instances using Terraform.
+- Create separate logical groups for `dev`, `stage`, and `prod`.
+- Maintain a consistent VM configuration across environments.
+- Configure firewall access for HTTP and SSH.
+- Use SSH public-key metadata for VM access.
+- Retrieve instance names and external IP addresses through Terraform outputs.
 
----
+## Architecture Overview
 
-## 🧱 Project Structure
+The current configuration provisions:
 
-```
+| Environment | Compute Engine instances |
+|---|---:|
+| Development (`dev`) | 2 |
+| Staging (`stage`) | 2 |
+| Production (`prod`) | 2 |
+| **Total** | **6** |
 
-terra-ansible-starter/
-├── terra-config/
-│   ├── main.tf
-│   ├── outputs.tf
-|   |-- output.json 
-│   ├── variables.tf
-│   └── provider.tf
-│
-├── ansible/
-│   ├── ansible.cfg
-│   ├── inventory/
-│   │   └── hosts.ini
-│   ├── playbook.yml
-│   └── roles/
-│       └── webserver/
-│           ├── tasks/
-│           │   └── main.yml
-│           └── files/
-│               ├── index-dev.html
-│               ├── index-stage.html
-│               └── index-prod.html
-│
-├── scripts/
-│   ├── generate_inventory.py
-|
-|
-|--- deploy.sh
-│
+Each instance is configured with:
+- Ubuntu 22.04 LTS image
+- `e2-micro` machine type by default
+- 10 GB `pd-balanced` boot disk
+- An external IP address
+- A common network tag used by the project's firewall rules
+- Environment and management labels
+
+The instances use the **default VPC network** in the selected Google Cloud project. The `dev`, `stage`, and `prod` environments are logical groupings in this configuration; they are not separate projects, VPC networks, or isolated security boundaries.
+
+## Google Cloud Resources
+
+| Resource | Purpose |
+|---|---|
+| `google_compute_instance` | Creates the six virtual machines |
+| `google_compute_firewall` | Allows inbound HTTP traffic on TCP port 80 |
+| `google_compute_firewall` | Allows inbound SSH traffic on TCP port 22 |
+| `data.google_compute_network` | Looks up the project's default VPC network |
+
+## Repository Structure
+
+```text
+Terraform-Multi-Env-Infra/
+├── main.tf                     # Network lookup, firewall rules, and VM instances
+├── provider.tf                 # Terraform and Google provider configuration
+├── variables.tf                # Input variables and environment definitions
+├── output.tf                   # Instance names and external IP outputs
+├── terraform.tfvars.example    # Example project configuration
 └── README.md
-
 ```
 
----
+## Prerequisites
 
-## ⚙️ Setup Instructions
+Before deploying, make sure you have:
 
-### 1. Clone the repo
+- A Google Cloud project with billing enabled
+- Terraform CLI version 1.5.0 or later
+- Google Cloud CLI (`gcloud`)
+- Permission to create Compute Engine instances, firewall rules, and use the selected network
+- The Compute Engine API enabled
+- An SSH public key available locally at `~/.ssh/appKey.pub` (or update the path in `main.tf`)
+
+## Configuration
+
+### 1. Authenticate with Google Cloud
+
 ```bash
-git clone https://github.com/Pravesh-Sudha/terra-projects.git
-cd terra-projects/terra-ansible-starter
+gcloud auth application-default login
 ```
 
-### 2. Create SSH key for EC2 access
+Set the project to use:
 
-This project uses an SSH key named **appKey** to access your instances.
+```bash
+gcloud config set project YOUR_PROJECT_ID
+```
+
+Enable the Compute Engine API:
+
+```bash
+gcloud services enable compute.googleapis.com
+```
+
+### 2. Set Terraform variables
+
+Create your local variables file from the example:
+
+```bash
+cp terraform.tfvars.example terraform.tfvars
+```
+
+Set the Google Cloud project ID and desired region and zone in `terraform.tfvars`. For example:
+
+```hcl
+project_id  = "your-gcp-project-id"
+region_name = "asia-south1"
+zone_name   = "asia-south1-a"
+```
+
+Use a region and zone where the selected machine type is available. Keep `terraform.tfvars` local if it contains environment-specific values; do not commit credentials or private keys.
+
+### 3. Prepare an SSH key
+
+The configuration reads the public key from `~/.ssh/appKey.pub` and adds it to instance metadata. If you do not already have a key at that path, create one:
 
 ```bash
 ssh-keygen -t rsa -b 4096 -f ~/.ssh/appKey
 ```
 
-> Make sure to update your Terraform configuration to use this key.
+Only the public key is added to the VM metadata. Keep the private key secure.
 
-### 3. Initialize Terraform
+## Deploy the Infrastructure
+
+Run these commands from the directory containing the Terraform files:
 
 ```bash
-cd terraform
 terraform init
+terraform fmt -recursive
+terraform validate
+terraform plan
 ```
 
-### 4. Apply Terraform configuration
+Review the plan to confirm the project, region, zone, instance count, and firewall rules. If the plan is correct, deploy:
 
 ```bash
-terraform apply -auto-approve
-terraform output -json instance_public_ips > output.json 
+terraform apply
 ```
 
-This will:
-
-* Create your EC2 instances.
-* Generate a `inventory.json` file with their public IPs.
-
-### 5. Generate Ansible inventory
+To remove the resources created by this configuration when they are no longer needed:
 
 ```bash
-python3 scripts/generate_inventory.py
+terraform destroy
 ```
 
-This script converts the Terraform output JSON into a valid Ansible inventory file under `ansible/inventory/hosts.ini`.
+Review the destroy plan before confirming.
 
-### 6. Run Ansible playbook
+## View Terraform Outputs
+
+Get the external IP addresses grouped by environment:
 
 ```bash
-ansible-playbook -i ansible/inventory/hosts.ini ansible/playbook.yml
+terraform output instance_public_ips
 ```
 
-This will install and configure Nginx, and deploy the corresponding `index.html` page for each environment.
-
----
-
-## 🧩 One-Click Deployment
-
-To automate the full flow (Terraform → Inventory → Ansible):
+Get the instance names grouped by environment:
 
 ```bash
-bash deploy.sh
+terraform output instance_names
 ```
 
-This script:
+## Security and Cost Considerations
 
-1. Runs `terraform apply`
-2. Generates inventory
-3. Executes the Ansible playbook
-   All in one command ⚡️
+- **Restrict SSH:** The current SSH firewall rule allows TCP port 22 from `0.0.0.0/0`. Before deployment, change `source_ranges` in `google_compute_firewall.allow_ssh` to your trusted public IP address in CIDR notation (for example, `203.0.113.10/32`).
+- **HTTP exposure:** The HTTP firewall rule allows TCP port 80 from `0.0.0.0/0`. Keep this only if the instances need to serve public HTTP traffic.
+- **Environment isolation:** The three environments are grouped using names and labels but share the same Google Cloud project and default VPC. Use separate projects, networks, and IAM policies if stronger isolation is required.
+- **Costs:** The configuration creates six VMs, boot disks, and external IP addresses. Actual charges depend on region, machine type, disk, network usage, and current Google Cloud pricing. Review the plan and estimate costs before applying.
+- **Credentials:** Use Application Default Credentials or an approved workload identity approach. Do not store service-account private keys in the repository.
 
----
+## Customization
 
-## 🧰 Tools & Technologies
+The main settings are defined in `variables.tf`:
 
-* **Terraform** — Infrastructure provisioning
-* **Ansible** — Configuration management
-* **AWS EC2** — Compute service
-* **Nginx** — Web server
-* **Python** — Used for generating inventory file
+- `project_id` — Google Cloud project ID
+- `region_name` — deployment region
+- `zone_name` — Compute Engine zone
+- `app_name` — application/resource naming prefix
+- `machine_type` — VM machine type
+- `ssh_user` — Linux username associated with the SSH public key
 
----
+The environment counts are defined in the `local.environments` map in `variables.tf`. Update those values to change the number of instances provisioned per environment.
 
-## 🌐 Environments Overview
+## What I Practised
 
-| Environment | Instances | Description                                           |
-| ----------- | --------- | ----------------------------------------------------- |
-| `dev`       | 2         | Lightweight static pages for development              |
-| `stage`     | 2         | Preview deployment before production                  |
-| `prod`      | 2         | Final portfolio version with achievements and socials |
+Through this project, I worked with:
 
----
+- Terraform configuration, variables, locals, and outputs
+- Google Cloud provider configuration
+- Google Compute Engine
+- VPC network data sources and firewall rules
+- SSH public-key metadata
+- Resource iteration with `for_each`
+- Environment-based naming and labels
+- Terraform planning, validation, deployment, and teardown
 
-## 👨‍💻 Author
+## Author
 
-**Pravesh Sudha**
-DevOps Engineer • Cloud Enthusiast • Content Creator
+**Mayank Pandey**
 
-🌐 [Website](https://praveshsudha.com)
-🐦 [Twitter](https://x.com/praveshstwt)
-💼 [LinkedIn](https://www.linkedin.com/in/pravesh-sudha/)
-📺 [YouTube](https://www.youtube.com/@pravesh-sudha)
-🧠 [Hashnode Blog](https://blog.praveshsudha.com)
-
----
-
-## ⭐️ Support
-
-If you found this project helpful:
-
-* Give the repo a ⭐️ on [GitHub](https://github.com/Pravesh-Sudha/terra-projects)
-* Share it with your DevOps friends!
-* Follow me for more DevOps projects and blogs 🚀
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License — see the LICENSE file for details.
+GitHub: [@mayankpandeymg9](https://github.com/mayankpandeymg9)
