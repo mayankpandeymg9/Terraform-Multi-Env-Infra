@@ -53,9 +53,9 @@ resource "google_compute_instance" "tester" {
   }
 
   network_interface {
-  network = data.google_compute_network.default.self_link
+    network = data.google_compute_network.default.self_link
   }
-  
+
   metadata = {
     ssh-keys = "${var.ssh_user}:${trimspace(file(pathexpand("~/.ssh/appKey.pub")))}"
   }
