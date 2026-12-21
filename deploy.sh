@@ -6,7 +6,7 @@ cd terra-config
 terraform init
 terraform apply -auto-approve
 
-terraform output -json instance_public_ips > output.json
+terraform output -json instance_internal_ips > output.json
 
 
 echo -e "\n📄 Generating Ansible Inventory..."
