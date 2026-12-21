@@ -1,10 +1,14 @@
-output "instance_public_ips" {
-  description = "External IP addresses grouped by environment"
+output "instance_internal_ips" {
+  description = "Internal IP addresses grouped by environment"
+
   value = {
-    for env in distinct([for instance in values(google_compute_instance.tester) : instance.labels.environment]) :
+    for env in distinct([
+      for instance in values(google_compute_instance.tester) :
+      instance.labels.environment
+    ]) :
     env => [
       for instance in values(google_compute_instance.tester) :
-      instance.network_interface[0].access_config[0].nat_ip
+      instance.network_interface[0].network_ip
       if instance.labels.environment == env
     ]
   }
