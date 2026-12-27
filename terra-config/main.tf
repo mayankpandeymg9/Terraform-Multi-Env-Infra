@@ -69,3 +69,14 @@ resource "google_compute_instance" "tester" {
     }
   )
 }
+
+
+# Reserve one public IP for each environment's load balancer
+resource "google_compute_address" "lb_ip" {
+  for_each = local.environments
+
+  name         = "${each.key}-lb-ip"
+  region       = var.region_name
+  address_type = "EXTERNAL"
+  network_tier = "PREMIUM"
+}

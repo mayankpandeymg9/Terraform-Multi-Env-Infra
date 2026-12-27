@@ -10,3 +10,13 @@ output "instance_details" {
     }
   }
 }
+
+
+output "load_balancer_ips" {
+  description = "Public IP addresses reserved for environment load balancers"
+
+  value = {
+    for env, ip in google_compute_address.lb_ip :
+    env => ip.address
+  }
+}
