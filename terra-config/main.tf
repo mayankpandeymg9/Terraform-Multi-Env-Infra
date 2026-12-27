@@ -32,18 +32,6 @@ resource "google_compute_firewall" "allow_ssh" {
   target_tags   = ["${var.app_name}-vm"]
 }
 
-# Keep the existing six static IP reservations for now.
-# We will release them in the next phase.
-resource "google_compute_address" "static_ip" {
-  for_each = {
-    for instance in local.instances :
-    instance.name => instance
-  }
-
-  name   = "${each.key}-static-ip"
-  region = var.region_name
-}
-
 # Create all six environment VMs without individual public IPs
 resource "google_compute_instance" "tester" {
   for_each = {
