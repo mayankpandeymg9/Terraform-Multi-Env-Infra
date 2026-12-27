@@ -1,5 +1,85 @@
 
-# Create one unmanaged instance group per environment
+# Look up the existing default VPC
+data "google_compute_network" "default" {
+  name = "default"
+}
+
+# Allow HTTP traffic
+resource "google_compute_firewall" "allow_http" {
+  name    = "${var.app_name}-allow-http"
+  network = data.google_compute_network.default.self_link
+
+  allow {
+    protocol = "tcp"
+    ports    = ["80"]
+  }
+
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["${var.app_name}-vm"]
+}
+
+# Allow SSH traffic
+resource "google_compute_firewall" "allow_ssh" {
+  name    = "${var.app_name}-allow-ssh"
+  network = data.google_compute_network.default.self_link
+
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["${var.app_name}-vm"]
+}
+
+# Six private Compute Engine VMs
+resource "google_compute_instance" "tester" {
+  for_each = {
+    for instance in local.instances :
+    instance.name => instance
+  }
+
+  name         = each.value.name
+  machine_type = var.machine_type
+  zone         = var.zone_name
+
+  tags = ["${var.app_name}-vm"]
+
+  boot_disk {
+    initialize_params {
+      image = "ubuntu-os-cloud/ubuntu-2204-lts"
+      size  = 10
+      type  = "pd-balanced"
+    }
+  }
+
+  network_interface {
+    network = data.google_compute_network.default.self_link
+  }
+
+  metadata = {
+    ssh-keys = "${var.ssh_user}:${file("~/.ssh/appKey.pub")}"
+  }
+
+  labels = merge(
+    local.common_labels,
+    {
+      environment = each.value.env
+    }
+  )
+}
+
+# Three reserved public IPs for the load balancers
+resource "google_compute_address" "lb_ip" {
+  for_each = local.environments
+
+  name         = "${each.key}-lb-ip"
+  region       = var.region_name
+  address_type = "EXTERNAL"
+  network_tier = "PREMIUM"
+}
+
+# One unmanaged instance group per environment
 resource "google_compute_instance_group" "env" {
   for_each = local.environments
 
@@ -13,7 +93,7 @@ resource "google_compute_instance_group" "env" {
   ]
 }
 
-# Regional TCP health checks for each environment
+# Regional TCP health checks
 resource "google_compute_region_health_check" "env" {
   for_each = local.environments
 
@@ -25,7 +105,7 @@ resource "google_compute_region_health_check" "env" {
   unhealthy_threshold = 2
 
   tcp_health_check {
-    port = "80"
+    port = 80
   }
 }
 
@@ -48,7 +128,7 @@ resource "google_compute_region_backend_service" "env" {
   }
 }
 
-# Public forwarding rules for each environment
+# Public forwarding rules
 resource "google_compute_forwarding_rule" "env" {
   for_each = local.environments
 
