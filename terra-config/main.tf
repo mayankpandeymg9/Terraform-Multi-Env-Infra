@@ -34,33 +34,20 @@ resource "google_compute_firewall" "allow_ssh" {
 }
 
 # Six Compute Engine VMs: two each for dev, stage, and prod.
-resource "google_compute_instance" "tester" {
+resource "google_compute_address" "static_ip" {
   for_each = {
-    for inst in local.instances : inst.name => inst.env
+    for instance in local.instances :
+    instance.name => instance
   }
 
-  name         = each.key
-  machine_type = var.machine_type
-  zone         = var.zone_name
-  tags         = ["${var.app_name}-vm"]
-
-  boot_disk {
-    initialize_params {
-      image = "ubuntu-os-cloud/ubuntu-2204-lts"
-      size  = 10
-      type  = "pd-balanced"
-    }
+  name   = "${each.key}-static-ip"
+  region = var.region_name
   }
 
   network_interface {
-    network = data.google_compute_network.default.self_link
-  }
+  network = data.google_compute_network.default.self_link
 
-  metadata = {
-    ssh-keys = "${var.ssh_user}:${trimspace(file(pathexpand("~/.ssh/appKey.pub")))}"
+  access_config {
+    nat_ip = google_compute_address.static_ip[each.key].address
   }
-
-  labels = merge(local.common_labels, {
-    environment = each.value
-  })
 }
