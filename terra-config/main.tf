@@ -17,11 +17,11 @@ resource "google_compute_instance_group" "env" {
 resource "google_compute_region_health_check" "env" {
   for_each = local.environments
 
-  name               = "${each.key}-http-health-check"
-  region             = var.region_name
-  check_interval_sec = 5
-  timeout_sec        = 5
-  healthy_threshold  = 2
+  name                = "${each.key}-http-health-check"
+  region              = var.region_name
+  check_interval_sec  = 5
+  timeout_sec         = 5
+  healthy_threshold   = 2
   unhealthy_threshold = 2
 
   tcp_health_check {
