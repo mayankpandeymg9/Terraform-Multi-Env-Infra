@@ -1,26 +1,12 @@
-output "instance_internal_ips" {
-  description = "Internal IP addresses grouped by environment"
+output "instance_details" {
+  description = "Details of all environment VMs"
 
   value = {
-    for env in distinct([
-      for instance in values(google_compute_instance.tester) :
-      instance.labels.environment
-    ]) :
-    env => [
-      for instance in values(google_compute_instance.tester) :
-      instance.network_interface[0].network_ip
-      if instance.labels.environment == env
-    ]
-  }
-}
-
-output "instance_names" {
-  description = "Compute Engine instance names grouped by environment"
-  value = {
-    for env in distinct([for instance in values(google_compute_instance.tester) : instance.labels.environment]) :
-    env => [
-      for instance in values(google_compute_instance.tester) : instance.name
-      if instance.labels.environment == env
-    ]
+    for name, instance in google_compute_instance.tester :
+    name => {
+      environment = instance.labels.environment
+      internal_ip = instance.network_interface[0].network_ip
+      public_ip   = google_compute_address.static_ip[name].address
+    }
   }
 }
